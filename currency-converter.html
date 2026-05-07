@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FXrate — Live Currency Converter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg:        #030712;
+    --bg2:       #0f172a;
+    --bg3:       #1e293b;
+    --border:    #1e293b;
+    --border2:   #334155;
+    --text:      #f1f5f9;
+    --text2:     #94a3b8;
+    --text3:     #475569;
+    --accent:    #f59e0b;
+    --accent2:   #fbbf24;
+    --green:     #22c55e;
+    --red:       #ef4444;
+    --green-bg:  rgba(34,197,94,0.1);
+    --red-bg:    rgba(239,68,68,0.1);
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+  .mono { font-family: 'DM Mono', monospace; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: var(--bg2); }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+  /* ── HEADER ── */
+  .header {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(3,7,18,0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 1.25rem;
+  }
+  .header-inner {
+    max-width: 960px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 60px; gap: 1rem;
+  }
+  .logo { display: flex; align-items: center; gap: .75rem; }
+  .logo-icon {
+    width: 34px; height: 34px; border-radius: 8px;
+    background: var(--accent); color: var(--bg);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem; font-weight: 900; letter-spacing: -1px;
+  }
+  .logo-text { font-weight: 700; font-size: 1.05rem; line-height: 1.2; }
+  .logo-sub { color: var(--text3); font-size: .7rem; }
+  .status-pill {
+    display: flex; align-items: center; gap: .4rem;
+    font-size: .7rem; color: var(--text3);
+  }
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--text3);
+    transition: background .3s;
+  }
+  .status-dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .status-dot.loading { background: var(--accent); animation: pulse 1s infinite; }
+  .status-dot.error { background: var(--red); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* ── LAYOUT ── */
+  .page { max-width: 960px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+
+  /* ── TABS ── */
+  .tabs {
+    display: flex; gap: .25rem;
+    background: var(--bg2); border-radius: 12px;
+    padding: 4px; width: fit-content;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    padding: .45rem 1rem; border-radius: 9px;
+    border: none; background: transparent;
+    color: var(--text2); font-size: .8rem; font-weight: 600;
+    cursor: pointer; transition: all .2s; white-space: nowrap;
+    font-family: inherit;
+  }
+  .tab-btn.active {
+    background: var(--accent); color: var(--bg);
+    box-shadow: 0 2px 8px rgba(245,158,11,.3);
+  }
+  .tab-btn:not(.active):hover { color: var(--text); }
+
+  /* ── CARD ── */
+  .card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    overflow: hidden;
+  }
+  .card-body { padding: 1.5rem; }
+  .card-header {
+    padding: 1.1rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  }
+  .card-title { font-weight: 700; font-size: 1rem; }
+  .card-sub { color: var(--text3); font-size: .72rem; margin-top: 2px; }
+
+  /* ── SKELETON ── */
+  .skeleton {
+    background: linear-gradient(90deg, var(--bg3) 25%, var(--border2) 50%, var(--bg3) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s infinite;
+    border-radius: 10px;
+  }
+  @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+  /* ── LABEL ── */
+  .field-label {
+    font-size: .68rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .08em;
+    color: var(--text3); margin-bottom: .35rem;
+  }
+
+  /* ── CURRENCY SELECT ── */
+  .select-wrap { position: relative; margin-bottom: .75rem; }
+  .currency-btn {
+    width: 100%; display: flex; align-items: center; gap: .65rem;
+    background: var(--bg3); border: 1px solid var(--border2);
+    border-radius: 12px; padding: .7rem 1rem;
+    cursor: pointer; text-align: left; color: var(--text);
+    transition: border-color .2s; font-family: inherit;
+  }
+  .currency-btn:hover, .currency-btn:focus { border-color: var(--accent); outline: none; }
+  .currency-btn .flag { font-size: 1.5rem; }
+  .currency-btn .cname { font-weight: 700; font-size: .95rem; line-height: 1.2; }
+  .currency-btn .cfull { color: var(--text2); font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+  .currency-btn .chevron { margin-left: auto; color: var(--text3); transition: transform .2s; font-size: .8rem; }
+  .currency-btn.open .chevron { transform: rotate(180deg); }
+
+  .dropdown {
+    position: absolute; z-index: 200; top: calc(100% + 6px); left: 0; right: 0;
+    background: #0a0f1e;
+    border: 1px solid var(--border2);
+    border-radius: 14px; overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,.6);
+    display: none;
+  }
+  .dropdown.open { display: block; }
+  .dropdown-search {
+    padding: .6rem; border-bottom: 1px solid var(--border);
+  }
+  .dropdown-search input {
+    width: 100%; background: var(--bg3);
+    border: 1px solid var(--border2); border-radius: 8px;
+    color: var(--text); font-size: .82rem; padding: .5rem .75rem;
+    outline: none; font-family: inherit;
+    transition: border-color .2s;
+  }
+  .dropdown-search input:focus { border-color: var(--accent); }
+  .dropdown-list { max-height: 220px; overflow-y: auto; }
+  .dropdown-item {
+    display: flex; align-items: center; gap: .65rem;
+    padding: .55rem 1rem; cursor: pointer;
+    transition: background .15s; font-size: .85rem;
+  }
+  .dropdown-item:hover { background: var(--bg3); }
+  .dropdown-item.selected { background: rgba(245,158,11,.12); color: var(--accent2); }
+  .dropdown-item .d-code { font-weight: 700; width: 38px; shrink: 0; }
+  .dropdown-item .d-name { color: var(--text2); font-size: .75rem; }
+  .dropdown-empty { text-align: center; color: var(--text3); padding: 1.5rem; font-size: .82rem; }
+
+  /* ── AMOUNT INPUT ── */
+  .amount-input {
+    width: 100%; background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 12px; padding: .75rem 1rem;
+    color: var(--text); font-family: 'DM Mono', monospace;
+    font-size: 1.25rem; font-weight: 600; outline: none;
+    transition: border-color .2s;
+  }
+  .amount-input:focus { border-color: var(--accent); }
+  .amount-input.result { color: var(--accent2); }
+
+  /* ── CONVERTER GRID ── */
+  .converter-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;
+  }
+  @media(max-width:600px) { .converter-grid { grid-template-columns: 1fr; } }
+
+  /* ── CONTROLS ── */
+  .controls {
+    display: flex; flex-wrap: wrap; gap: .6rem;
+    padding-top: 1rem; margin-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+  .btn {
+    display: flex; align-items: center; gap: .4rem;
+    background: var(--bg3); border: 1px solid var(--border2);
+    color: var(--text2); font-size: .8rem; font-weight: 600;
+    padding: .5rem 1rem; border-radius: 10px;
+    cursor: pointer; transition: all .2s; font-family: inherit;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--text); }
+  .btn.fav-active { background: rgba(245,158,11,.15); border-color: var(--accent); color: var(--accent2); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .spin { display: inline-block; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── RATE INFO ── */
+  .rate-card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 14px; padding: 1rem 1.25rem;
+    display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: 1rem;
+    margin-top: 1rem;
+  }
+  .rate-label { color: var(--text3); font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; margin-bottom: .2rem; }
+  .rate-value { font-family: 'DM Mono', monospace; font-size: 1.6rem; font-weight: 700; }
+  .rate-unit { color: var(--text2); font-size: .85rem; }
+  .change-pill {
+    display: flex; align-items: center; gap: .4rem;
+    padding: .4rem .85rem; border-radius: 10px;
+    font-size: .8rem; font-weight: 700;
+  }
+  .change-pill.up { background: var(--green-bg); border: 1px solid rgba(34,197,94,.3); color: var(--green); }
+  .change-pill.down { background: var(--red-bg); border: 1px solid rgba(239,68,68,.3); color: var(--red); }
+
+  /* ── ERROR ── */
+  .error-banner {
+    background: rgba(239,68,68,.08); border: 1px solid rgba(239,68,68,.35);
+    border-radius: 14px; padding: 1rem 1.25rem;
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    margin-bottom: 1rem;
+  }
+  .error-msg { color: #fca5a5; font-size: .85rem; }
+  .error-sub { color: rgba(252,165,165,.6); font-size: .72rem; margin-top: 2px; }
+  .retry-btn {
+    background: rgba(239,68,68,.25); border: 1px solid rgba(239,68,68,.4);
+    color: #fca5a5; font-size: .8rem; font-weight: 700;
+    padding: .45rem .9rem; border-radius: 8px; cursor: pointer;
+    font-family: inherit; transition: all .2s; white-space: nowrap;
+  }
+  .retry-btn:hover { background: rgba(239,68,68,.35); }
+
+  /* ── CHART ── */
+  .chart-container { position: relative; height: 260px; margin: .5rem 0; }
+  .chart-stats {
+    display: grid; grid-template-columns: repeat(3,1fr);
+    border-top: 1px solid var(--border); padding-top: 1rem; gap: 1rem;
+  }
+  .chart-stat { text-align: center; }
+  .chart-stat-label { color: var(--text3); font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; margin-bottom: .25rem; }
+  .chart-stat-value { font-family: 'DM Mono', monospace; font-size: .9rem; font-weight: 700; }
+
+  /* ── COMPARISON TABLE ── */
+  .compare-row {
+    display: flex; align-items: center; gap: .75rem;
+    padding: .7rem 1.5rem; border-bottom: 1px solid var(--border);
+    transition: background .15s; cursor: default;
+  }
+  .compare-row:last-child { border-bottom: none; }
+  .compare-row:hover { background: rgba(255,255,255,.02); }
+  .rank { color: var(--text3); font-size: .72rem; font-weight: 700; width: 20px; text-align: center; font-family: 'DM Mono', monospace; }
+  .compare-flag { font-size: 1.4rem; }
+  .compare-code { font-weight: 700; font-size: .85rem; width: 36px; }
+  .compare-name { color: var(--text2); font-size: .72rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .bar-wrap { flex: 2; min-width: 60px; }
+  .bar-track { background: var(--bg3); border-radius: 99px; height: 5px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width .6s ease; }
+  .compare-rate { font-family: 'DM Mono', monospace; font-size: .85rem; font-weight: 600; text-align: right; min-width: 80px; }
+
+  /* ── FAVORITES ── */
+  .fav-card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 14px; padding: 1.1rem 1.25rem;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 1rem; cursor: pointer; transition: border-color .2s;
+    margin-bottom: .6rem;
+  }
+  .fav-card:hover { border-color: rgba(245,158,11,.4); }
+  .fav-pair { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .fav-cur { display: flex; align-items: center; gap: .4rem; }
+  .fav-flag { font-size: 1.4rem; }
+  .fav-code { font-weight: 700; font-size: .9rem; }
+  .fav-cname { color: var(--text2); font-size: .7rem; }
+  .fav-arrow { color: var(--text3); font-size: 1.1rem; }
+  .fav-rate { text-align: right; }
+  .fav-rate-val { font-family: 'DM Mono', monospace; color: var(--accent2); font-weight: 700; font-size: .95rem; }
+  .fav-rate-sub { color: var(--text3); font-size: .68rem; }
+  .fav-del { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 1.3rem; padding: .2rem .4rem; line-height: 1; transition: color .2s; }
+  .fav-del:hover { color: var(--red); }
+  .empty-state { text-align: center; padding: 3rem 1rem; color: var(--text2); }
+  .empty-icon { font-size: 2.5rem; margin-bottom: .75rem; }
+  .empty-title { font-weight: 700; margin-bottom: .3rem; }
+  .empty-sub { color: var(--text3); font-size: .82rem; }
+
+  /* ── FOOTER ── */
+  .footer { text-align: center; color: var(--text3); font-size: .7rem; margin-top: 2rem; }
+
+  /* ── TAB PANELS ── */
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* ── UTIL ── */
+  .hidden { display: none !important; }
+  .mt-1 { margin-top: .5rem; }
+  .space-y > * + * { margin-top: .75rem; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">₿</div>
+      <div>
+        <div class="logo-text">FXrate</div>
+        <div class="logo-sub">Live Currency Converter</div>
+      </div>
+    </div>
+    <div class="status-pill">
+      <div class="status-dot loading" id="statusDot"></div>
+      <span id="statusText">Fetching rates…</span>
+    </div>
+  </div>
+</header>
+
+<div class="page">
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="converter">Converter</button>
+    <button class="tab-btn" data-tab="chart">Trend Chart</button>
+    <button class="tab-btn" data-tab="compare">Compare</button>
+    <button class="tab-btn" data-tab="favorites" id="favTabBtn">Favorites (3)</button>
+  </div>
+
+  <!-- ERROR BANNER -->
+  <div class="error-banner hidden" id="errorBanner">
+    <div>
+      <div class="error-msg">⚠️ &nbsp;Connection Error</div>
+      <div class="error-sub" id="errorMsg">Unable to fetch live rates.</div>
+    </div>
+    <button class="retry-btn" onclick="fetchRates()">Retry</button>
+  </div>
+
+  <!-- ══ CONVERTER TAB ══ -->
+  <div class="tab-panel active" id="tab-converter">
+    <div class="card">
+      <div class="card-body">
+        <div class="converter-grid">
+          <!-- FROM -->
+          <div>
+            <div class="field-label">From</div>
+            <div class="select-wrap" id="fromWrap">
+              <button class="currency-btn" id="fromBtn" onclick="toggleDropdown('from')">
+                <span class="flag" id="fromFlag">🇺🇸</span>
+                <div style="flex:1;min-width:0">
+                  <div class="cname" id="fromCode">USD</div>
+                  <div class="cfull" id="fromName">US Dollar</div>
+                </div>
+                <span class="chevron">▾</span>
+              </button>
+              <div class="dropdown" id="fromDropdown">
+                <div class="dropdown-search"><input type="text" placeholder="Search…" id="fromSearch" oninput="filterDropdown('from')" /></div>
+                <div class="dropdown-list" id="fromList"></div>
+              </div>
+            </div>
+            <div class="field-label">Amount</div>
+            <input type="text" class="amount-input mono" id="fromAmount" value="1" oninput="handleFromInput()" />
+          </div>
+          <!-- TO -->
+          <div>
+            <div class="field-label">To</div>
+            <div class="select-wrap" id="toWrap">
+              <button class="currency-btn" id="toBtn" onclick="toggleDropdown('to')">
+                <span class="flag" id="toFlag">🇵🇰</span>
+                <div style="flex:1;min-width:0">
+                  <div class="cname" id="toCode">PKR</div>
+                  <div class="cfull" id="toName">Pakistani Rupee</div>
+                </div>
+                <span class="chevron">▾</span>
+              </button>
+              <div class="dropdown" id="toDropdown">
+                <div class="dropdown-search"><input type="text" placeholder="Search…" id="toSearch" oninput="filterDropdown('to')" /></div>
+                <div class="dropdown-list" id="toList"></div>
+              </div>
+            </div>
+            <div class="field-label">Converted</div>
+            <input type="text" class="amount-input mono result" id="toAmount" value="" oninput="handleToInput()" />
+          </div>
+        </div>
+        <!-- CONTROLS -->
+        <div class="controls">
+          <button class="btn" onclick="swapCurrencies()">⇄ &nbsp;Swap</button>
+          <button class="btn" id="favBtn" onclick="toggleFavorite()">☆ &nbsp;Save Pair</button>
+          <button class="btn" id="refreshBtn" onclick="fetchRates()"><span id="refreshIcon">↻</span> &nbsp;Refresh</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RATE CARD -->
+    <div class="rate-card" id="rateCard">
+      <div>
+        <div class="rate-label">Exchange Rate</div>
+        <div style="display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap">
+          <span class="rate-unit">1 <span id="rcFrom">USD</span> =</span>
+          <span class="rate-value mono" id="rcRate">—</span>
+          <span class="rate-unit" id="rcTo">PKR</span>
+        </div>
+      </div>
+      <div id="changePill" class="change-pill up hidden"></div>
+      <div class="mono" style="color:var(--text3);font-size:.7rem" id="rcPair">USD / PKR</div>
+    </div>
+  </div>
+
+  <!-- ══ CHART TAB ══ -->
+  <div class="tab-panel" id="tab-chart">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title" id="chartTitle">USD → PKR</div>
+          <div class="card-sub">30-day simulated trend</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:.75rem">
+          <span class="mono" style="font-size:1.2rem;font-weight:700;color:var(--accent2)" id="chartRate">—</span>
+          <span id="chartChange" style="font-size:.8rem;font-weight:700"></span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="chart-container">
+          <canvas id="trendChart"></canvas>
+        </div>
+        <div class="chart-stats">
+          <div class="chart-stat">
+            <div class="chart-stat-label">30d High</div>
+            <div class="chart-stat-value" style="color:var(--green)" id="statHigh">—</div>
+          </div>
+          <div class="chart-stat">
+            <div class="chart-stat-label">30d Low</div>
+            <div class="chart-stat-value" style="color:var(--red)" id="statLow">—</div>
+          </div>
+          <div class="chart-stat">
+            <div class="chart-stat-label">30d Range</div>
+            <div class="chart-stat-value" style="color:var(--accent2)" id="statRange">—</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ COMPARE TAB ══ -->
+  <div class="tab-panel" id="tab-compare">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Multi-Currency Comparison</div>
+          <div class="card-sub" id="compareSubtitle">1 USD equals…</div>
+        </div>
+        <div style="color:var(--text3);font-size:.72rem">Top 10 currencies</div>
+      </div>
+      <div id="compareBody">
+        <!-- rows injected by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ FAVORITES TAB ══ -->
+  <div class="tab-panel" id="tab-favorites">
+    <div style="color:var(--text3);font-size:.82rem;margin-bottom:.75rem">Your saved currency pairs</div>
+    <div id="favList"></div>
+  </div>
+
+  <div class="footer">
+    Exchange rates provided by exchangerate-api.com &middot; Rates update on load
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════
+   DATA
+═══════════════════════════════════════════════ */
+const CURRENCIES = [
+  {code:"USD",name:"US Dollar",flag:"🇺🇸"},
+  {code:"EUR",name:"Euro",flag:"🇪🇺"},
+  {code:"GBP",name:"British Pound",flag:"🇬🇧"},
+  {code:"JPY",name:"Japanese Yen",flag:"🇯🇵"},
+  {code:"PKR",name:"Pakistani Rupee",flag:"🇵🇰"},
+  {code:"AED",name:"UAE Dirham",flag:"🇦🇪"},
+  {code:"INR",name:"Indian Rupee",flag:"🇮🇳"},
+  {code:"CAD",name:"Canadian Dollar",flag:"🇨🇦"},
+  {code:"AUD",name:"Australian Dollar",flag:"🇦🇺"},
+  {code:"CHF",name:"Swiss Franc",flag:"🇨🇭"},
+  {code:"CNY",name:"Chinese Yuan",flag:"🇨🇳"},
+  {code:"SAR",name:"Saudi Riyal",flag:"🇸🇦"},
+  {code:"KWD",name:"Kuwaiti Dinar",flag:"🇰🇼"},
+  {code:"QAR",name:"Qatari Riyal",flag:"🇶🇦"},
+  {code:"MYR",name:"Malaysian Ringgit",flag:"🇲🇾"},
+  {code:"SGD",name:"Singapore Dollar",flag:"🇸🇬"},
+  {code:"HKD",name:"Hong Kong Dollar",flag:"🇭🇰"},
+  {code:"NOK",name:"Norwegian Krone",flag:"🇳🇴"},
+  {code:"SEK",name:"Swedish Krona",flag:"🇸🇪"},
+  {code:"DKK",name:"Danish Krone",flag:"🇩🇰"},
+  {code:"NZD",name:"New Zealand Dollar",flag:"🇳🇿"},
+  {code:"ZAR",name:"South African Rand",flag:"🇿🇦"},
+  {code:"BRL",name:"Brazilian Real",flag:"🇧🇷"},
+  {code:"MXN",name:"Mexican Peso",flag:"🇲🇽"},
+  {code:"RUB",name:"Russian Ruble",flag:"🇷🇺"},
+  {code:"TRY",name:"Turkish Lira",flag:"🇹🇷"},
+  {code:"PLN",name:"Polish Zloty",flag:"🇵🇱"},
+  {code:"THB",name:"Thai Baht",flag:"🇹🇭"},
+  {code:"IDR",name:"Indonesian Rupiah",flag:"🇮🇩"},
+  {code:"EGP",name:"Egyptian Pound",flag:"🇪🇬"},
+  {code:"NGN",name:"Nigerian Naira",flag:"🇳🇬"},
+  {code:"KRW",name:"South Korean Won",flag:"🇰🇷"},
+  {code:"CZK",name:"Czech Koruna",flag:"🇨🇿"},
+  {code:"HUF",name:"Hungarian Forint",flag:"🇭🇺"},
+  {code:"ILS",name:"Israeli Shekel",flag:"🇮🇱"},
+];
+const TOP10 = ["EUR","GBP","JPY","CAD","AUD","CHF","CNY","INR","PKR","AED"];
+const NO_DECIMAL = ["JPY","KRW","IDR","HUF","CLP","VND","NGN"];
+
+/* ═══════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════ */
+let rates = null;
+let fromCurrency = "USD";
+let toCurrency   = "PKR";
+let lastEdited   = "from";
+let favorites    = [{from:"USD",to:"PKR"},{from:"EUR",to:"USD"},{from:"GBP",to:"AED"}];
+let chartInstance = null;
+let yesterdayRate = null;
+let chartData     = [];
+
+/* ═══════════════════════════════════════════════
+   UTILS
+═══════════════════════════════════════════════ */
+function getCurrency(code) { return CURRENCIES.find(c => c.code === code); }
+
+function fmt(val, code) {
+  if (val == null || isNaN(val)) return "—";
+  const dec = NO_DECIMAL.includes(code) ? 0 : 2;
+  return new Intl.NumberFormat(undefined, {minimumFractionDigits:dec,maximumFractionDigits:dec}).format(val);
+}
+
+function convert(amount, from, to) {
+  if (!rates || !rates[from] || !rates[to]) return null;
+  return (amount / rates[from]) * rates[to];
+}
+
+function currentRate() { return convert(1, fromCurrency, toCurrency); }
+
+/* ═══════════════════════════════════════════════
+   FETCH
+═══════════════════════════════════════════════ */
+async function fetchRates() {
+  setStatus("loading");
+  document.getElementById("errorBanner").classList.add("hidden");
+  const icon = document.getElementById("refreshIcon");
+  icon.classList.add("spin");
+  document.getElementById("refreshBtn").disabled = true;
+  try {
+    const res = await fetch("https://api.exchangerate-api.com/v4/latest/USD");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    rates = data.rates;
+    setStatus("live");
+    onRatesLoaded();
+  } catch(e) {
+    setStatus("error");
+    document.getElementById("errorBanner").classList.remove("hidden");
+    document.getElementById("errorMsg").textContent = "Could not reach exchangerate-api.com. Check your connection.";
+  } finally {
+    icon.classList.remove("spin");
+    document.getElementById("refreshBtn").disabled = false;
+  }
+}
+
+function setStatus(s) {
+  const dot = document.getElementById("statusDot");
+  const txt = document.getElementById("statusText");
+  dot.className = "status-dot " + s;
+  txt.textContent = s === "loading" ? "Fetching rates…" : s === "live" ? "Live rates" : "Offline";
+}
+
+function onRatesLoaded() {
+  updateConverter();
+  updateRateCard();
+  buildCompareTable();
+  buildFavList();
+  buildChart();
+}
+
+/* ═══════════════════════════════════════════════
+   DROPDOWNS
+═══════════════════════════════════════════════ */
+function buildDropdownList(side, filter = "") {
+  const list = document.getElementById(side + "List");
+  const selected = side === "from" ? fromCurrency : toCurrency;
+  const items = CURRENCIES.filter(c =>
+    c.code.toLowerCase().includes(filter.toLowerCase()) ||
+    c.name.toLowerCase().includes(filter.toLowerCase())
+  );
+  if (!items.length) {
+    list.innerHTML = '<div class="dropdown-empty">No results</div>';
+    return;
+  }
+  list.innerHTML = items.map(c => `
+    <div class="dropdown-item ${c.code===selected?"selected":""}" onclick="selectCurrency('${side}','${c.code}')">
+      <span style="font-size:1.3rem">${c.flag}</span>
+      <span class="d-code">${c.code}</span>
+      <span class="d-name">${c.name}</span>
+    </div>`).join("");
+}
+
+function toggleDropdown(side) {
+  const dd = document.getElementById(side + "Dropdown");
+  const btn = document.getElementById(side + "Btn");
+  const other = side === "from" ? "to" : "from";
+  document.getElementById(other + "Dropdown").classList.remove("open");
+  document.getElementById(other + "Btn").classList.remove("open");
+  const opening = !dd.classList.contains("open");
+  dd.classList.toggle("open", opening);
+  btn.classList.toggle("open", opening);
+  if (opening) {
+    buildDropdownList(side);
+    setTimeout(() => document.getElementById(side + "Search").focus(), 50);
+  }
+}
+
+function filterDropdown(side) {
+  const val = document.getElementById(side + "Search").value;
+  buildDropdownList(side, val);
+}
+
+function selectCurrency(side, code) {
+  if (side === "from") fromCurrency = code;
+  else toCurrency = code;
+  const c = getCurrency(code);
+  document.getElementById(side + "Flag").textContent = c.flag;
+  document.getElementById(side + "Code").textContent = c.code;
+  document.getElementById(side + "Name").textContent = c.name;
+  document.getElementById(side + "Dropdown").classList.remove("open");
+  document.getElementById(side + "Btn").classList.remove("open");
+  document.getElementById(side + "Search").value = "";
+  lastEdited = "from";
+  updateConverter();
+  updateRateCard();
+  buildCompareTable();
+  buildChart();
+  updateFavBtn();
+}
+
+// Close dropdowns on outside click
+document.addEventListener("click", e => {
+  ["from","to"].forEach(side => {
+    const wrap = document.getElementById(side + "Wrap");
+    if (!wrap.contains(e.target)) {
+      document.getElementById(side + "Dropdown").classList.remove("open");
+      document.getElementById(side + "Btn").classList.remove("open");
+    }
+  });
+});
+
+/* ═══════════════════════════════════════════════
+   CONVERTER
+═══════════════════════════════════════════════ */
+function handleFromInput() {
+  lastEdited = "from";
+  updateConverter();
+}
+function handleToInput() {
+  lastEdited = "to";
+  updateConverter();
+}
+
+function updateConverter() {
+  if (!rates) return;
+  const rate = currentRate();
+  if (rate == null) return;
+  if (lastEdited === "from") {
+    const raw = parseFloat(document.getElementById("fromAmount").value.replace(/,/g,""));
+    document.getElementById("toAmount").value = isNaN(raw) ? "" : fmt(raw * rate, toCurrency);
+  } else {
+    const raw = parseFloat(document.getElementById("toAmount").value.replace(/,/g,""));
+    document.getElementById("fromAmount").value = isNaN(raw) ? "" : fmt(raw / rate, fromCurrency);
+  }
+}
+
+function swapCurrencies() {
+  const tmpCode = fromCurrency;
+  fromCurrency = toCurrency;
+  toCurrency = tmpCode;
+  // swap UI
+  const fa = document.getElementById("fromAmount").value;
+  const ta = document.getElementById("toAmount").value;
+  document.getElementById("fromAmount").value = ta;
+  document.getElementById("toAmount").value = fa;
+  ["from","to"].forEach(side => {
+    const c = getCurrency(side === "from" ? fromCurrency : toCurrency);
+    document.getElementById(side+"Flag").textContent = c.flag;
+    document.getElementById(side+"Code").textContent = c.code;
+    document.getElementById(side+"Name").textContent = c.name;
+  });
+  lastEdited = "from";
+  updateConverter();
+  updateRateCard();
+  buildCompareTable();
+  buildChart();
+  updateFavBtn();
+}
+
+/* ═══════════════════════════════════════════════
+   RATE CARD
+═══════════════════════════════════════════════ */
+function updateRateCard() {
+  if (!rates) return;
+  const rate = currentRate();
+  document.getElementById("rcFrom").textContent = fromCurrency;
+  document.getElementById("rcTo").textContent = toCurrency;
+  document.getElementById("rcRate").textContent = rate != null ? fmt(rate, toCurrency) : "—";
+  document.getElementById("rcPair").textContent =
+    (getCurrency(fromCurrency)?.flag||"") + " " + fromCurrency + " / " +
+    (getCurrency(toCurrency)?.flag||"") + " " + toCurrency;
+
+  // Simulated yesterday
+  if (rate != null) {
+    const yest = rate * (1 + (Math.random() - 0.5) * 0.015);
+    yesterdayRate = yest;
+    const pct = ((rate - yest) / yest) * 100;
+    const pill = document.getElementById("changePill");
+    pill.classList.remove("hidden","up","down");
+    pill.classList.add(pct >= 0 ? "up" : "down");
+    pill.textContent = (pct >= 0 ? "📈 +" : "📉 ") + pct.toFixed(2) + "% vs yesterday";
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   FAVORITES
+═══════════════════════════════════════════════ */
+function isFav() {
+  return favorites.some(f => f.from === fromCurrency && f.to === toCurrency);
+}
+function updateFavBtn() {
+  const btn = document.getElementById("favBtn");
+  if (isFav()) {
+    btn.classList.add("fav-active");
+    btn.innerHTML = "★ &nbsp;Saved";
+  } else {
+    btn.classList.remove("fav-active");
+    btn.innerHTML = "☆ &nbsp;Save Pair";
+  }
+}
+function toggleFavorite() {
+  if (isFav()) {
+    favorites = favorites.filter(f => !(f.from===fromCurrency && f.to===toCurrency));
+  } else {
+    favorites.push({from:fromCurrency, to:toCurrency});
+  }
+  updateFavBtn();
+  buildFavList();
+  updateFavTab();
+}
+function updateFavTab() {
+  document.getElementById("favTabBtn").textContent = `Favorites (${favorites.length})`;
+}
+function buildFavList() {
+  const list = document.getElementById("favList");
+  if (!favorites.length) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-icon">☆</div><div class="empty-title">No favorites yet</div><div class="empty-sub">Save a pair from the Converter tab</div></div>`;
+    return;
+  }
+  list.innerHTML = favorites.map((fav,i) => {
+    const fc = getCurrency(fav.from), tc = getCurrency(fav.to);
+    const rate = rates ? convert(1, fav.from, fav.to) : null;
+    return `
+    <div class="fav-card" onclick="loadFav(${i})">
+      <div class="fav-pair">
+        <div class="fav-cur">
+          <span class="fav-flag">${fc?.flag||""}</span>
+          <div><div class="fav-code">${fav.from}</div><div class="fav-cname">${fc?.name||""}</div></div>
+        </div>
+        <span class="fav-arrow">→</span>
+        <div class="fav-cur">
+          <span class="fav-flag">${tc?.flag||""}</span>
+          <div><div class="fav-code">${fav.to}</div><div class="fav-cname">${tc?.name||""}</div></div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:.75rem">
+        ${rate!=null?`<div class="fav-rate"><div class="fav-rate-val">${fmt(rate,fav.to)}</div><div class="fav-rate-sub">per 1 ${fav.from}</div></div>`:""}
+        <button class="fav-del" onclick="removeFav(event,${i})" title="Remove">×</button>
+      </div>
+    </div>`;
+  }).join("");
+  updateFavTab();
+}
+function loadFav(i) {
+  const fav = favorites[i];
+  fromCurrency = fav.from;
+  toCurrency   = fav.to;
+  ["from","to"].forEach(side => {
+    const c = getCurrency(side==="from"?fromCurrency:toCurrency);
+    document.getElementById(side+"Flag").textContent = c.flag;
+    document.getElementById(side+"Code").textContent = c.code;
+    document.getElementById(side+"Name").textContent = c.name;
+  });
+  lastEdited = "from";
+  switchTab("converter");
+  updateConverter();
+  updateRateCard();
+  buildCompareTable();
+  buildChart();
+  updateFavBtn();
+}
+function removeFav(e, i) {
+  e.stopPropagation();
+  favorites.splice(i,1);
+  buildFavList();
+  updateFavBtn();
+}
+
+/* ═══════════════════════════════════════════════
+   COMPARE TABLE
+═══════════════════════════════════════════════ */
+function buildCompareTable() {
+  if (!rates) return;
+  document.getElementById("compareSubtitle").textContent =
+    `1 ${getCurrency(fromCurrency)?.flag} ${fromCurrency} equals…`;
+
+  const rows = TOP10.map(code => {
+    const c = getCurrency(code);
+    const rate = convert(1, fromCurrency, code);
+    return { ...c, rate };
+  });
+  const maxRate = Math.max(...rows.map(r => r.rate || 0));
+
+  document.getElementById("compareBody").innerHTML = rows.map((r,i) => `
+    <div class="compare-row">
+      <span class="rank">${i+1}</span>
+      <span class="compare-flag">${r.flag}</span>
+      <span class="compare-code">${r.code}</span>
+      <span class="compare-name">${r.name}</span>
+      <div class="bar-wrap">
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${maxRate>0?Math.min(100,(r.rate/maxRate)*100):0}%"></div>
+        </div>
+      </div>
+      <span class="compare-rate mono">${fmt(r.rate, r.code)}</span>
+    </div>`).join("");
+}
+
+/* ═══════════════════════════════════════════════
+   CHART
+═══════════════════════════════════════════════ */
+function buildChart() {
+  const rate = currentRate();
+  if (!rate) return;
+
+  const fc = getCurrency(fromCurrency), tc = getCurrency(toCurrency);
+  document.getElementById("chartTitle").textContent = `${fc?.flag} ${fromCurrency} → ${tc?.flag} ${toCurrency}`;
+  document.getElementById("chartRate").textContent = fmt(rate, toCurrency);
+
+  // Simulate 30-day data
+  const days = 30;
+  const labels = [], values = [];
+  let curr = rate * (0.93 + Math.random() * 0.04);
+  for (let i = days-1; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    labels.push(d.toLocaleDateString("en-US",{month:"short",day:"numeric"}));
+    curr = curr * (1 + (Math.random()-0.49) * 0.012);
+    values.push(parseFloat(curr.toFixed(6)));
+  }
+  chartData = values;
+  yesterdayRate = values[values.length - 2];
+
+  const high = Math.max(...values), low = Math.min(...values);
+  const range = ((high - low) / low * 100).toFixed(2);
+  document.getElementById("statHigh").textContent = fmt(high, toCurrency);
+  document.getElementById("statLow").textContent  = fmt(low, toCurrency);
+  document.getElementById("statRange").textContent = range + "%";
+
+  // Change indicator
+  const pct = yesterdayRate ? ((rate - yesterdayRate) / yesterdayRate * 100) : 0;
+  const cc = document.getElementById("chartChange");
+  cc.textContent = (pct >= 0 ? "▲ +" : "▼ ") + pct.toFixed(2) + "%";
+  cc.style.color = pct >= 0 ? "var(--green)" : "var(--red)";
+
+  // Destroy old chart
+  if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+
+  const ctx = document.getElementById("trendChart").getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, 0, 260);
+  grad.addColorStop(0, "rgba(245,158,11,0.25)");
+  grad.addColorStop(1, "rgba(245,158,11,0)");
+
+  chartInstance = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{
+        label: `${fromCurrency}/${toCurrency}`,
+        data: values,
+        borderColor: "#f59e0b",
+        borderWidth: 2,
+        backgroundColor: grad,
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+        pointHoverRadius: 5,
+        pointHoverBackgroundColor: "#f59e0b",
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: "#0a0f1e",
+          borderColor: "rgba(245,158,11,0.5)",
+          borderWidth: 1,
+          titleColor: "#94a3b8",
+          bodyColor: "#fbbf24",
+          bodyFont: { family: "DM Mono", weight: "700" },
+          callbacks: {
+            label: ctx => " " + ctx.parsed.y.toFixed(4)
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: "rgba(255,255,255,0.04)" },
+          ticks: { color: "#475569", font: { size: 10 }, maxTicksLimit: 8 },
+          border: { display: false }
+        },
+        y: {
+          grid: { color: "rgba(255,255,255,0.04)" },
+          ticks: {
+            color: "#475569", font: { size: 10, family: "DM Mono" },
+            callback: v => v >= 1000 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(3)
+          },
+          border: { display: false }
+        }
+      }
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════════
+   TABS
+═══════════════════════════════════════════════ */
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+function switchTab(id) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === "tab-"+id));
+  if (id === "chart" && chartInstance === null && rates) buildChart();
+}
+
+/* ═══════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════ */
+// Build initial dropdown button labels
+["from","to"].forEach(side => {
+  const code = side === "from" ? fromCurrency : toCurrency;
+  const c = getCurrency(code);
+  document.getElementById(side+"Flag").textContent = c.flag;
+  document.getElementById(side+"Code").textContent = c.code;
+  document.getElementById(side+"Name").textContent = c.name;
+});
+
+fetchRates();
+</script>
+</body>
+</html>
